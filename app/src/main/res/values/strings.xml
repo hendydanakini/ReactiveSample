@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">ReactiveSample</string>
+    <string name="result_not_found">Result Not Found</string>
+    <string name="result_with_count">Result Found: %1$d place(s)</string>
 </resources>

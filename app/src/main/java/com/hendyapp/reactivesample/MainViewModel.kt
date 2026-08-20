@@ -2,20 +2,29 @@ package com.hendyapp.reactivesample
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.core.Observable
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.schedulers.Schedulers
 import io.reactivex.rxjava3.subjects.BehaviorSubject
+import io.reactivex.rxjava3.subjects.PublishSubject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 class MainViewModel: ViewModel() {
     private val disposables = CompositeDisposable()
 
-    private val _placeList: BehaviorSubject<List<String>> = BehaviorSubject.createDefault(emptyList())
+    private val _placeList: BehaviorSubject<List<String>> = BehaviorSubject.create()
     val placeList: Observable<List<String>> = _placeList
     private val _textFieldValue: BehaviorSubject<String> = BehaviorSubject.create()
     val textFieldValue: Observable<String> = _textFieldValue
+    private val _searchResultValue: PublishSubject<String> = PublishSubject.create()
+    val searchResultValue: Observable<String> = _searchResultValue
+    private val _searchResultShown: BehaviorSubject<Boolean> = BehaviorSubject.create()
+    val searchResultShown: Observable<Boolean> = _searchResultShown
     private val _isMinimum3WordFilter: BehaviorSubject<Boolean> = BehaviorSubject.create()
     val isMinimum3WordFilter: Observable<Boolean> = _isMinimum3WordFilter
 
@@ -48,6 +57,23 @@ class MainViewModel: ViewModel() {
                 }
             )
         disposables.add(disposableToggle)
+        var dismissSearchResultJob: Job? = null
+        val disposableSearchShown = _searchResultShown
+            .subscribeOn(Schedulers.io())
+            .observeOn(AndroidSchedulers.mainThread())
+            .subscribe(
+                { shown ->
+                    dismissSearchResultJob?.cancel()
+                    dismissSearchResultJob = viewModelScope.launch {
+                        delay(3000)
+                        if(shown) _searchResultShown.onNext(shown.not())
+                    }
+                },
+                { error ->
+                    Log.e("error_toggle", error.stackTraceToString())
+                }
+            )
+        disposables.add(disposableSearchShown)
     }
 
     private fun filterJob(updatedPlace: String, min3WordFilterOn: Boolean) {
@@ -84,6 +110,14 @@ class MainViewModel: ViewModel() {
 
     fun updateMinimum3WordFilter(checked: Boolean) {
         _isMinimum3WordFilter.onNext(checked)
+    }
+
+    fun updateSearchResultValue(textNotFound: String, textFound: String, isResultsEmpty: Boolean) = viewModelScope.launch {
+        _searchResultValue.onNext(
+            if(isResultsEmpty) textNotFound
+            else textFound
+        )
+        _searchResultShown.onNext(true)
     }
 
     override fun onCleared() {
